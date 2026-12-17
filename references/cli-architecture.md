@@ -48,6 +48,7 @@ stack awareness at all, specifically so they're safe to copy everywhere.
 | `lib/registry.sh` | 2 - the registry + lockfile | always |
 | `lib/worktree.sh` | 7 (core) - worktree listing + `resolve_worktree` | always |
 | `lib/table.sh` | 7 - the `table` command | always |
+| `lib/cd.sh` | 7 - the `cd` command + `cd_into_worktree` | always |
 | `lib/slots.sh` | 1 - port/slot arithmetic, `next_slot` | only if runtime services exist |
 | `lib/artifacts.sh` | 9 - review/PR-description list/show/open/path | only if a reviewer or launcher role was generated |
 | `lib/pr.sh` | 6 - the copy-and-open-only PR command (GitHub only) | only if a launcher role was generated |
@@ -65,7 +66,7 @@ explicitly as a deviation rather than assumed.
 **Wiring order matters**: `ui.sh` first (everything else calls `die`/`warn`),
 then `picker.sh` (needed by `worktree.sh` and `artifacts.sh`), then
 `registry.sh` (needed by `worktree.sh` and `slots.sh`), then `worktree.sh`,
-then `table.sh` (needs `registry.sh` and `worktree.sh`), then
+then `table.sh` and `cd.sh` (both need `registry.sh` and `worktree.sh`), then
 `slots.sh`/`artifacts.sh`/`pr.sh` as applicable. `config.sh` (below)
 must be sourced before any of them, since they all read its variables.
 
@@ -227,6 +228,61 @@ git and stays instant with every stack stopped. It draws a box table on a
 terminal and prints markdown when piped or given `--markdown`, so
 `<bin> table | pbcopy` pastes into a PR or ticket. It lists registry rows:
 register the main checkout (slot 0) for it to appear.
+
+Always add `cd`, dispatched to `lib/cd.sh`'s `cmd_cd`: it takes a path or
+runs the picker, then lands the user in that worktree. `new` ends by calling
+`cd_into_worktree` on the worktree it just provisioned. Both stay put and
+print the path when no human is in the run (`--yes`, or no terminal), so a
+sub-agent's `new` behaves exactly as before.
+
+### The shell wrapper
+
+A program cannot change its parent shell's directory. So the alias is
+registered as a wrapper function, in place of a plain `alias` line: the
+function hands the CLI a temp file through `CLI_CD_FILE`, `cd_into_worktree`
+writes the worktree path there, and the function does the real `cd` after
+the CLI exits. Run without the wrapper, `cd` opens a subshell in the
+worktree and `exit` comes back.
+
+The block to append, with `<alias>` and `<bin>` (the CLI's absolute path)
+filled in. The marker lines are how the user later finds the block to remove
+it by hand. zsh and bash:
+
+```sh
+# >>> orchard: <alias> >>>
+<alias>() {
+  local f dir rc
+  f="$(mktemp "${TMPDIR:-/tmp}/<alias>-cd.XXXXXX")" || { "<bin>" "$@"; return; }
+  CLI_CD_FILE="$f" "<bin>" "$@"
+  rc=$?
+  dir="$(cat "$f" 2>/dev/null)"
+  rm -f "$f"
+  [ -n "$dir" ] && [ -d "$dir" ] && cd "$dir"
+  return $rc
+}
+# <<< orchard: <alias> <<<
+```
+
+fish:
+
+```fish
+# >>> orchard: <alias> >>>
+function <alias>
+    set -l f (mktemp /tmp/<alias>-cd.XXXXXX); or begin; "<bin>" $argv; return; end
+    env CLI_CD_FILE=$f "<bin>" $argv
+    set -l rc $status
+    set -l dir (cat $f 2>/dev/null)
+    rm -f $f
+    test -n "$dir"; and test -d "$dir"; and cd $dir
+    return $rc
+end
+# <<< orchard: <alias> <<<
+```
+
+An alias and a function of one name clash when the rc file loads. If the rc
+file already holds a plain `alias <alias>=` line from an earlier generation,
+show the block and have the user swap it in by hand - the rc file is only
+ever appended to.
 
 **Every command here that targets one worktree among several resolves it
 the same way, in this order: an explicit path/identifier argument if one was
@@ -430,7 +486,7 @@ teardown is no exception. Say so in the report so the user knows to look at
 "register the alias" (see SKILL.md step 4) only ever *appends*, after
 explicit confirmation. Teardown is symmetric and stricter: it never removes
 anything from the rc file automatically, full stop - it prints the exact
-alias line and the file it lives in, and tells the user to delete it
+wrapper block and the file it lives in, and tells the user to delete it
 themselves. A shell rc file is loaded by every terminal the user has open or
 will open; an automated removal that guesses wrong about which line is
 "ours" is a worse failure than leaving one stale, harmless alias behind.
@@ -438,7 +494,7 @@ will open; an automated removal that guesses wrong about which line is
 **Report itemized, not summarized, on both ends.** Generation (SKILL.md step
 6) and teardown both owe the user two explicit lists, not a paragraph:
 everything **created** (exact paths) and everything **edited** (exact
-paths, and for the rc file, the exact line). Teardown adds a third
+paths, and for the rc file, the exact block). Teardown adds a third
 category: what it found but **refused to touch**, and why, with the manual
 command to finish the job.
 

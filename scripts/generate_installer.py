@@ -28,6 +28,7 @@ FILES = [
     "lib/registry.sh",
     "lib/worktree.sh",
     "lib/table.sh",
+    "lib/cd.sh",
     "lib/slots.sh",
     "lib/artifacts.sh",
     "lib/pr.sh",
@@ -271,7 +272,7 @@ if [[ "$choice" == "Clean up"* ]]; then
   fi
   echo ""
   echo "This never touched your shell rc file. If any of the above had an alias"
-  echo "registered for it, remove that line yourself - orchard never edits a shell"
+  echo "registered for it, remove its line or block yourself - orchard never edits a shell"
   echo "rc file except to append a new alias, with your confirmation, at generation time."
   exit 0
 fi

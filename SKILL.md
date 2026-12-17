@@ -25,7 +25,8 @@ it never becomes part of the thing it builds.
    "Shared library vs. generated fresh" and this skill's step 4. Only the
    genuinely project-specific pieces (config values, the file-taxonomy audit,
    DB seeding, a compose override) are actually written fresh.
-2. A short shell alias for that CLI, registered in the user's shell rc file -
+2. A short shell alias for that CLI, registered in the user's shell rc file
+   as a small wrapper function (so the CLI's `cd` can move the shell) -
    the thing they'll actually type day to day, same as `bcl` for `boostctl`.
    Every generation is tracked so it can be safely torn down later - see
    [references/cli-architecture.md](references/cli-architecture.md)'s
@@ -92,12 +93,12 @@ is the detection checklist for step 1 below.
 - **The shell rc file is the user's, not this skill's.** Registering the
   alias (step 4) edits `~/.zshrc`/`~/.bashrc`/the fish config - a global file
   outside the project, loaded by every terminal the user opens. **Ask before
-  touching it** - show the exact line, wait for an explicit yes, and check
-  first whether an alias of that name already exists (a name collision with
+  touching it** - show the exact block, wait for an explicit yes, and check
+  first whether an alias or function of that name already exists (a name collision with
   something the user already relies on is worse than skipping the alias)
   rather than appending blindly. This file is never edited any other way,
   in either direction: teardown (step 7) never removes a line from it either
-  - it only ever prints the line and asks the user to remove it themselves.
+  - it only ever prints the block and asks the user to remove it themselves.
   Never rely on the alias inside a generated skill's own command
   invocations - see [references/companion-skills-template.md](references/companion-skills-template.md)'s
   `{{CLI_BIN}}` vs `{{CLI_ALIAS}}` distinction for why.
@@ -250,7 +251,8 @@ Ask about, at minimum:
   directory first - `cp` them directly from this skill's own directory
   (wherever it's installed - `~/.claude/skills/orchard-bootstrap/lib/`),
   never retype or re-author their contents. Always copy `ui.sh`,
-  `picker.sh`, `registry.sh`, `worktree.sh`, `table.sh`; copy `slots.sh` only if
+  `picker.sh`, `registry.sh`, `worktree.sh`, `table.sh`, `cd.sh`; copy
+  `slots.sh` only if
   Mechanism 1 applies (runtime services exist), `artifacts.sh` only once a
   reviewer or launcher role is generated, `pr.sh` only once a launcher role
   is generated. See cli-architecture.md's "Shared library vs. generated
@@ -278,8 +280,9 @@ Ask about, at minimum:
   installing fzf now, run that confirmed install command as part of this
   step; if the user declined, generate the CLI exactly the same way - step
   5's smoke test just exercises the fallback path instead. Dispatch `table`
-  to the copied `table.sh`'s `cmd_table` (Mechanism 7) and list it in the
-  entrypoint's help.
+  to the copied `table.sh`'s `cmd_table` and `cd` to the copied `cd.sh`'s
+  `cmd_cd`, end `new` with `cd_into_worktree` (all Mechanism 7), and list
+  both commands in the entrypoint's help.
 - If step 3 called for a new scratch directory rather than reusing an
   existing one, create it and add it to `.gitignore` with a one-line
   comment explaining its purpose, as part of this step - don't leave it to
@@ -291,14 +294,15 @@ Ask about, at minimum:
   six months, or a teammate - can extend it without re-deriving the design).
 - **Register the shell alias.** Detect the user's shell (`$SHELL`) to find
   the right rc file (`~/.zshrc`, `~/.bashrc`/`~/.bash_profile`,
-  `~/.config/fish/config.fish`). Check whether an alias of that name already
-  exists there first - a collision means picking a different alias, not
-  overwriting someone else's. Show the exact line to be added
-  (`alias <alias>="<absolute path to the CLI bin>"`, or the fish
-  equivalent) and get confirmation before appending it - this is a global
-  file outside the project (see this skill's non-negotiables above). After
-  writing it, tell the user to `source` the rc file or open a new terminal;
-  don't assume the current shell picks it up.
+  `~/.config/fish/config.fish`). Check whether an alias or function of that
+  name already exists there first - a collision means picking a different
+  alias, not overwriting someone else's. Show the exact block to be added -
+  the wrapper function from cli-architecture.md's "The shell wrapper", with
+  the alias and the CLI bin's absolute path filled in - and get confirmation
+  before appending it; this is a global file outside the project (see this
+  skill's non-negotiables above). After writing it, tell the user to `source`
+  the rc file or open a new terminal; don't assume the current shell picks it
+  up.
 - Write each confirmed companion skill to
   `~/.claude/skills/<alias>-<role>/SKILL.md` - every role, including the
   free-text launcher (`free-ask`), gets the alias prefix; there is no
@@ -341,6 +345,8 @@ Provision exactly one real worktree through the new CLI as a smoke test:
   with the main checkout's
 - Run `table` and confirm the new worktree's row shows its live branch and
   the values `TABLE_COLS` names
+- Run `CLI_CD_FILE=<a temp file> <bin> cd <the new worktree>` and confirm
+  the temp file now holds that worktree's path
 
 Ask before removing the smoke-test worktree - don't clean it up
 unilaterally, the user may want to keep using it.
@@ -353,7 +359,7 @@ user reconstruct what actually happened:
 - **Created** - every path written from scratch: the CLI directory, its
   README, each companion skill's path, the registry row appended in step 4.
 - **Edited** - every pre-existing file this touched: the shell rc file (name
-  it, and quote the exact line appended), `.gitignore` if a line was added
+  it, and quote the exact block appended), `.gitignore` if a line was added
   for a new scratch directory.
 
 Follow with the isolation strategy chosen and why, and the exact next
@@ -388,10 +394,10 @@ Mechanism 11:
    commands for the CLI directory and each companion skill directory, name
    which commits made it unsafe (or that the marker commit itself is gone),
    and stop there.
-5. **Never remove the shell alias line.** Whether step 3 or step 4 applied,
-   print the exact line and the rc file it lives in, and tell the user to
+5. **Never remove the shell wrapper block.** Whether step 3 or step 4 applied,
+   print the exact block and the rc file it lives in, and tell the user to
    remove it themselves - teardown edits nothing in a shell rc file, ever,
    the same non-negotiable as step 4's registration side.
 6. **Report itemized**, same shape as step 6: what was **removed** (exact
    paths), what was **found but left alone** (exact paths, and why), and the
-   exact alias line the user still needs to remove by hand.
+   exact wrapper block the user still needs to remove by hand.

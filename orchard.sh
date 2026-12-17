@@ -236,7 +236,7 @@ if [[ "$choice" == "Clean up"* ]]; then
   fi
   echo ""
   echo "This never touched your shell rc file. If any of the above had an alias"
-  echo "registered for it, remove that line yourself - orchard never edits a shell"
+  echo "registered for it, remove its line or block yourself - orchard never edits a shell"
   echo "rc file except to append a new alias, with your confirmation, at generation time."
   exit 0
 fi
@@ -276,7 +276,8 @@ it never becomes part of the thing it builds.
    "Shared library vs. generated fresh" and this skill's step 4. Only the
    genuinely project-specific pieces (config values, the file-taxonomy audit,
    DB seeding, a compose override) are actually written fresh.
-2. A short shell alias for that CLI, registered in the user's shell rc file -
+2. A short shell alias for that CLI, registered in the user's shell rc file
+   as a small wrapper function (so the CLI's `cd` can move the shell) -
    the thing they'll actually type day to day, same as `bcl` for `boostctl`.
    Every generation is tracked so it can be safely torn down later - see
    [references/cli-architecture.md](references/cli-architecture.md)'s
@@ -343,12 +344,12 @@ is the detection checklist for step 1 below.
 - **The shell rc file is the user's, not this skill's.** Registering the
   alias (step 4) edits `~/.zshrc`/`~/.bashrc`/the fish config - a global file
   outside the project, loaded by every terminal the user opens. **Ask before
-  touching it** - show the exact line, wait for an explicit yes, and check
-  first whether an alias of that name already exists (a name collision with
+  touching it** - show the exact block, wait for an explicit yes, and check
+  first whether an alias or function of that name already exists (a name collision with
   something the user already relies on is worse than skipping the alias)
   rather than appending blindly. This file is never edited any other way,
   in either direction: teardown (step 7) never removes a line from it either
-  - it only ever prints the line and asks the user to remove it themselves.
+  - it only ever prints the block and asks the user to remove it themselves.
   Never rely on the alias inside a generated skill's own command
   invocations - see [references/companion-skills-template.md](references/companion-skills-template.md)'s
   `{{CLI_BIN}}` vs `{{CLI_ALIAS}}` distinction for why.
@@ -501,7 +502,8 @@ Ask about, at minimum:
   directory first - `cp` them directly from this skill's own directory
   (wherever it's installed - `~/.claude/skills/orchard-bootstrap/lib/`),
   never retype or re-author their contents. Always copy `ui.sh`,
-  `picker.sh`, `registry.sh`, `worktree.sh`, `table.sh`; copy `slots.sh` only if
+  `picker.sh`, `registry.sh`, `worktree.sh`, `table.sh`, `cd.sh`; copy
+  `slots.sh` only if
   Mechanism 1 applies (runtime services exist), `artifacts.sh` only once a
   reviewer or launcher role is generated, `pr.sh` only once a launcher role
   is generated. See cli-architecture.md's "Shared library vs. generated
@@ -529,8 +531,9 @@ Ask about, at minimum:
   installing fzf now, run that confirmed install command as part of this
   step; if the user declined, generate the CLI exactly the same way - step
   5's smoke test just exercises the fallback path instead. Dispatch `table`
-  to the copied `table.sh`'s `cmd_table` (Mechanism 7) and list it in the
-  entrypoint's help.
+  to the copied `table.sh`'s `cmd_table` and `cd` to the copied `cd.sh`'s
+  `cmd_cd`, end `new` with `cd_into_worktree` (all Mechanism 7), and list
+  both commands in the entrypoint's help.
 - If step 3 called for a new scratch directory rather than reusing an
   existing one, create it and add it to `.gitignore` with a one-line
   comment explaining its purpose, as part of this step - don't leave it to
@@ -542,14 +545,15 @@ Ask about, at minimum:
   six months, or a teammate - can extend it without re-deriving the design).
 - **Register the shell alias.** Detect the user's shell (`$SHELL`) to find
   the right rc file (`~/.zshrc`, `~/.bashrc`/`~/.bash_profile`,
-  `~/.config/fish/config.fish`). Check whether an alias of that name already
-  exists there first - a collision means picking a different alias, not
-  overwriting someone else's. Show the exact line to be added
-  (`alias <alias>="<absolute path to the CLI bin>"`, or the fish
-  equivalent) and get confirmation before appending it - this is a global
-  file outside the project (see this skill's non-negotiables above). After
-  writing it, tell the user to `source` the rc file or open a new terminal;
-  don't assume the current shell picks it up.
+  `~/.config/fish/config.fish`). Check whether an alias or function of that
+  name already exists there first - a collision means picking a different
+  alias, not overwriting someone else's. Show the exact block to be added -
+  the wrapper function from cli-architecture.md's "The shell wrapper", with
+  the alias and the CLI bin's absolute path filled in - and get confirmation
+  before appending it; this is a global file outside the project (see this
+  skill's non-negotiables above). After writing it, tell the user to `source`
+  the rc file or open a new terminal; don't assume the current shell picks it
+  up.
 - Write each confirmed companion skill to
   `~/.claude/skills/<alias>-<role>/SKILL.md` - every role, including the
   free-text launcher (`free-ask`), gets the alias prefix; there is no
@@ -592,6 +596,8 @@ Provision exactly one real worktree through the new CLI as a smoke test:
   with the main checkout's
 - Run `table` and confirm the new worktree's row shows its live branch and
   the values `TABLE_COLS` names
+- Run `CLI_CD_FILE=<a temp file> <bin> cd <the new worktree>` and confirm
+  the temp file now holds that worktree's path
 
 Ask before removing the smoke-test worktree - don't clean it up
 unilaterally, the user may want to keep using it.
@@ -604,7 +610,7 @@ user reconstruct what actually happened:
 - **Created** - every path written from scratch: the CLI directory, its
   README, each companion skill's path, the registry row appended in step 4.
 - **Edited** - every pre-existing file this touched: the shell rc file (name
-  it, and quote the exact line appended), `.gitignore` if a line was added
+  it, and quote the exact block appended), `.gitignore` if a line was added
   for a new scratch directory.
 
 Follow with the isolation strategy chosen and why, and the exact next
@@ -639,13 +645,13 @@ Mechanism 11:
    commands for the CLI directory and each companion skill directory, name
    which commits made it unsafe (or that the marker commit itself is gone),
    and stop there.
-5. **Never remove the shell alias line.** Whether step 3 or step 4 applied,
-   print the exact line and the rc file it lives in, and tell the user to
+5. **Never remove the shell wrapper block.** Whether step 3 or step 4 applied,
+   print the exact block and the rc file it lives in, and tell the user to
    remove it themselves - teardown edits nothing in a shell rc file, ever,
    the same non-negotiable as step 4's registration side.
 6. **Report itemized**, same shape as step 6: what was **removed** (exact
    paths), what was **found but left alone** (exact paths, and why), and the
-   exact alias line the user still needs to remove by hand.
+   exact wrapper block the user still needs to remove by hand.
 ORCHARD_EOF
 
 mkdir -p "$(dirname "$SKILL_DIR/references/cli-architecture.md")"
@@ -700,6 +706,7 @@ stack awareness at all, specifically so they're safe to copy everywhere.
 | `lib/registry.sh` | 2 - the registry + lockfile | always |
 | `lib/worktree.sh` | 7 (core) - worktree listing + `resolve_worktree` | always |
 | `lib/table.sh` | 7 - the `table` command | always |
+| `lib/cd.sh` | 7 - the `cd` command + `cd_into_worktree` | always |
 | `lib/slots.sh` | 1 - port/slot arithmetic, `next_slot` | only if runtime services exist |
 | `lib/artifacts.sh` | 9 - review/PR-description list/show/open/path | only if a reviewer or launcher role was generated |
 | `lib/pr.sh` | 6 - the copy-and-open-only PR command (GitHub only) | only if a launcher role was generated |
@@ -717,7 +724,7 @@ explicitly as a deviation rather than assumed.
 **Wiring order matters**: `ui.sh` first (everything else calls `die`/`warn`),
 then `picker.sh` (needed by `worktree.sh` and `artifacts.sh`), then
 `registry.sh` (needed by `worktree.sh` and `slots.sh`), then `worktree.sh`,
-then `table.sh` (needs `registry.sh` and `worktree.sh`), then
+then `table.sh` and `cd.sh` (both need `registry.sh` and `worktree.sh`), then
 `slots.sh`/`artifacts.sh`/`pr.sh` as applicable. `config.sh` (below)
 must be sourced before any of them, since they all read its variables.
 
@@ -879,6 +886,61 @@ git and stays instant with every stack stopped. It draws a box table on a
 terminal and prints markdown when piped or given `--markdown`, so
 `<bin> table | pbcopy` pastes into a PR or ticket. It lists registry rows:
 register the main checkout (slot 0) for it to appear.
+
+Always add `cd`, dispatched to `lib/cd.sh`'s `cmd_cd`: it takes a path or
+runs the picker, then lands the user in that worktree. `new` ends by calling
+`cd_into_worktree` on the worktree it just provisioned. Both stay put and
+print the path when no human is in the run (`--yes`, or no terminal), so a
+sub-agent's `new` behaves exactly as before.
+
+### The shell wrapper
+
+A program cannot change its parent shell's directory. So the alias is
+registered as a wrapper function, in place of a plain `alias` line: the
+function hands the CLI a temp file through `CLI_CD_FILE`, `cd_into_worktree`
+writes the worktree path there, and the function does the real `cd` after
+the CLI exits. Run without the wrapper, `cd` opens a subshell in the
+worktree and `exit` comes back.
+
+The block to append, with `<alias>` and `<bin>` (the CLI's absolute path)
+filled in. The marker lines are how the user later finds the block to remove
+it by hand. zsh and bash:
+
+```sh
+# >>> orchard: <alias> >>>
+<alias>() {
+  local f dir rc
+  f="$(mktemp "${TMPDIR:-/tmp}/<alias>-cd.XXXXXX")" || { "<bin>" "$@"; return; }
+  CLI_CD_FILE="$f" "<bin>" "$@"
+  rc=$?
+  dir="$(cat "$f" 2>/dev/null)"
+  rm -f "$f"
+  [ -n "$dir" ] && [ -d "$dir" ] && cd "$dir"
+  return $rc
+}
+# <<< orchard: <alias> <<<
+```
+
+fish:
+
+```fish
+# >>> orchard: <alias> >>>
+function <alias>
+    set -l f (mktemp /tmp/<alias>-cd.XXXXXX); or begin; "<bin>" $argv; return; end
+    env CLI_CD_FILE=$f "<bin>" $argv
+    set -l rc $status
+    set -l dir (cat $f 2>/dev/null)
+    rm -f $f
+    test -n "$dir"; and test -d "$dir"; and cd $dir
+    return $rc
+end
+# <<< orchard: <alias> <<<
+```
+
+An alias and a function of one name clash when the rc file loads. If the rc
+file already holds a plain `alias <alias>=` line from an earlier generation,
+show the block and have the user swap it in by hand - the rc file is only
+ever appended to.
 
 **Every command here that targets one worktree among several resolves it
 the same way, in this order: an explicit path/identifier argument if one was
@@ -1082,7 +1144,7 @@ teardown is no exception. Say so in the report so the user knows to look at
 "register the alias" (see SKILL.md step 4) only ever *appends*, after
 explicit confirmation. Teardown is symmetric and stricter: it never removes
 anything from the rc file automatically, full stop - it prints the exact
-alias line and the file it lives in, and tells the user to delete it
+wrapper block and the file it lives in, and tells the user to delete it
 themselves. A shell rc file is loaded by every terminal the user has open or
 will open; an automated removal that guesses wrong about which line is
 "ours" is a worse failure than leaving one stale, harmless alias behind.
@@ -1090,7 +1152,7 @@ will open; an automated removal that guesses wrong about which line is
 **Report itemized, not summarized, on both ends.** Generation (SKILL.md step
 6) and teardown both owe the user two explicit lists, not a paragraph:
 everything **created** (exact paths) and everything **edited** (exact
-paths, and for the rc file, the exact line). Teardown adds a third
+paths, and for the rc file, the exact block). Teardown adds a third
 category: what it found but **refused to touch**, and why, with the manual
 command to finish the job.
 
@@ -2078,6 +2140,80 @@ cmd_table() {  # [--markdown]
   registry_init
   table_rows | table_render "$markdown" "$(_tbl_branch_col)" \
     || warn "no worktrees in the registry"
+}
+ORCHARD_EOF
+
+mkdir -p "$(dirname "$SKILL_DIR/lib/cd.sh")"
+cat > "$SKILL_DIR/lib/cd.sh" <<'ORCHARD_EOF'
+# The `cd` command (part of Mechanism 7): pick a worktree and land in it.
+#
+# A program cannot change its parent shell's directory, so there are three
+# ways this ends, tried in this order:
+#
+#   CLI_CD_FILE is set    The shell wrapper function exported it (see
+#                         cli-architecture.md, "The shell wrapper"). The
+#                         path is written there and the wrapper does the real
+#                         cd after this CLI exits.
+#   no human in the run   --yes (CLI_YES=1) or no terminal on stdin/stdout:
+#                         print the path and stay put. A script or sub-agent
+#                         has nobody to type 'exit' out of a subshell.
+#   otherwise             Open a subshell in the worktree; 'exit' comes back.
+#
+# Every command that should leave the user in a worktree - `cd`, and `new`
+# after it provisions - goes through cd_into_worktree, so this choice lives
+# in one place.
+#
+# Copied verbatim into every generated CLI. Portable bash 3.2. Depends on
+# ui.sh (warn, dim, die, colors), registry.sh (registry_init,
+# registry_row_for_path, reg_field) and worktree.sh (worktree_picker,
+# branch_of), all sourced first.
+
+# Land the caller in a worktree. Does not return when it opens the subshell.
+cd_into_worktree() {  # <worktree>
+  local wt
+  wt="$(cd "$1" 2>/dev/null && pwd -P)" || {
+    warn "cannot enter $1 - no such directory"
+    return 1
+  }
+
+  if [ -n "${CLI_CD_FILE:-}" ]; then
+    if printf '%s\n' "$wt" 2>/dev/null > "$CLI_CD_FILE"; then
+      dim "   the shell wrapper will leave you in $(basename "$wt")"
+      return 0
+    fi
+    warn "could not write $CLI_CD_FILE - opening a subshell instead"
+  fi
+
+  if [ "${CLI_YES:-0}" = 1 ] || [ ! -t 0 ] || [ ! -t 1 ]; then
+    dim "   not an interactive run - staying put:  cd $wt"
+    return 0
+  fi
+
+  printf '\n'
+  dim "   a subshell - 'exit' returns here. Install the shell wrapper (README) to cd for real."
+  printf '\n'
+  cd "$wt" || return 1
+  exec "${SHELL:-/bin/sh}"
+}
+
+# The command itself. The generated entrypoint dispatches `cd` here.
+cmd_cd() {  # [worktree-path]
+  local wt row slot=''
+  registry_init
+  if [ -n "${1:-}" ]; then
+    [ -d "$1" ] || die "no such directory: $1"
+    wt="$(cd "$1" && pwd -P)"
+  else
+    wt="$(worktree_picker 'cd to worktree> ')"
+  fi
+  [ "$wt" = __QUIT__ ] && return 1
+
+  if row="$(registry_row_for_path "$wt")" && [ -n "$row" ]; then
+    slot="$(reg_field "$row" slot 2>/dev/null)" || slot=''
+  fi
+  printf '\n-> %s%s%s   %s%s\n' "$C_B" "$(basename "$wt")" "$C_RESET" \
+    "${slot:+slot ${C_CYA}${slot}${C_RESET}   }" "$(branch_of "$wt")"
+  cd_into_worktree "$wt"
 }
 ORCHARD_EOF
 
