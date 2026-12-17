@@ -78,6 +78,7 @@ git clone git@github.com:herzog0/orchard.git ~/.claude/skills/orchard-bootstrap
 │   ├── picker.sh                   # Mechanism 10 - fzf + numbered-menu fallback
 │   ├── registry.sh                 # Mechanism 2 - registry + lockfile
 │   ├── worktree.sh                 # Mechanism 7 - resolve_worktree chain
+│   ├── table.sh                    # Mechanism 7 - the table command (box / markdown)
 │   ├── slots.sh                    # Mechanism 1 - port/slot arithmetic
 │   ├── artifacts.sh                # Mechanism 9 - review/PR-description browsing
 │   └── pr.sh                       # Mechanism 6 - the copy-and-open-only PR command

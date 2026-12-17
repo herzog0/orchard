@@ -250,7 +250,7 @@ Ask about, at minimum:
   directory first - `cp` them directly from this skill's own directory
   (wherever it's installed - `~/.claude/skills/orchard-bootstrap/lib/`),
   never retype or re-author their contents. Always copy `ui.sh`,
-  `picker.sh`, `registry.sh`, `worktree.sh`; copy `slots.sh` only if
+  `picker.sh`, `registry.sh`, `worktree.sh`, `table.sh`; copy `slots.sh` only if
   Mechanism 1 applies (runtime services exist), `artifacts.sh` only once a
   reviewer or launcher role is generated, `pr.sh` only once a launcher role
   is generated. See cli-architecture.md's "Shared library vs. generated
@@ -260,7 +260,7 @@ Ask about, at minimum:
 - Write `config.sh` with this project's real values for whatever the copied
   `lib/*.sh` files need (`MAIN_ROOT`, `REGISTRY`/`REGISTRY_LOCK`, `REG_COLS`,
   `SERVICE_NAMES`/`SERVICE_BASES`/`SLOT_STRIDE`/`RESERVED_PORTS` if
-  `slots.sh` was copied, `ARTIFACT_DIR`, `REMOTE`) - see cli-architecture.md's
+  `slots.sh` was copied, `TABLE_COLS`/`TABLE_HEADERS`, `ARTIFACT_DIR`, `REMOTE`) - see cli-architecture.md's
   Config section for the exact contract each variable must satisfy.
 - Write the project-specific entrypoint and any stack-specific command
   modules (the file-taxonomy audit, the ambient-override guard if one
@@ -277,7 +277,9 @@ Ask about, at minimum:
   beyond making sure the entrypoint sources it. If step 3 confirmed
   installing fzf now, run that confirmed install command as part of this
   step; if the user declined, generate the CLI exactly the same way - step
-  5's smoke test just exercises the fallback path instead.
+  5's smoke test just exercises the fallback path instead. Dispatch `table`
+  to the copied `table.sh`'s `cmd_table` (Mechanism 7) and list it in the
+  entrypoint's help.
 - If step 3 called for a new scratch directory rather than reusing an
   existing one, create it and add it to `.gitignore` with a one-line
   comment explaining its purpose, as part of this step - don't leave it to
@@ -337,6 +339,8 @@ Provision exactly one real worktree through the new CLI as a smoke test:
 - If services are involved, confirm the new worktree's stack actually comes
   up and is reachable, and that a command run inside it doesn't collide
   with the main checkout's
+- Run `table` and confirm the new worktree's row shows its live branch and
+  the values `TABLE_COLS` names
 
 Ask before removing the smoke-test worktree - don't clean it up
 unilaterally, the user may want to keep using it.

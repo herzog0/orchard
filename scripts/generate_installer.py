@@ -27,6 +27,7 @@ FILES = [
     "lib/picker.sh",
     "lib/registry.sh",
     "lib/worktree.sh",
+    "lib/table.sh",
     "lib/slots.sh",
     "lib/artifacts.sh",
     "lib/pr.sh",

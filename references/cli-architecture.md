@@ -47,6 +47,7 @@ stack awareness at all, specifically so they're safe to copy everywhere.
 | `lib/picker.sh` | 10 - the fzf/numbered-menu picker | always |
 | `lib/registry.sh` | 2 - the registry + lockfile | always |
 | `lib/worktree.sh` | 7 (core) - worktree listing + `resolve_worktree` | always |
+| `lib/table.sh` | 7 - the `table` command | always |
 | `lib/slots.sh` | 1 - port/slot arithmetic, `next_slot` | only if runtime services exist |
 | `lib/artifacts.sh` | 9 - review/PR-description list/show/open/path | only if a reviewer or launcher role was generated |
 | `lib/pr.sh` | 6 - the copy-and-open-only PR command (GitHub only) | only if a launcher role was generated |
@@ -64,7 +65,8 @@ explicitly as a deviation rather than assumed.
 **Wiring order matters**: `ui.sh` first (everything else calls `die`/`warn`),
 then `picker.sh` (needed by `worktree.sh` and `artifacts.sh`), then
 `registry.sh` (needed by `worktree.sh` and `slots.sh`), then `worktree.sh`,
-then `slots.sh`/`artifacts.sh`/`pr.sh` as applicable. `config.sh` (below)
+then `table.sh` (needs `registry.sh` and `worktree.sh`), then
+`slots.sh`/`artifacts.sh`/`pr.sh` as applicable. `config.sh` (below)
 must be sourced before any of them, since they all read its variables.
 
 ## Config
@@ -80,6 +82,13 @@ values, they belong here instead:
   always be `path` (registry.sh's fixed contract)
 - `SERVICE_NAMES`, `SERVICE_BASES` (parallel indexed arrays), `SLOT_STRIDE`,
   `RESERVED_PORTS` - only if `lib/slots.sh` is shipped (Mechanism 1)
+- `TABLE_COLS`, `TABLE_HEADERS` - the `table` command's columns (Mechanism 7):
+  `TABLE_COLS` is a space-separated list of `REG_COLS` names in display
+  order, where `branch` is read live from git and a `:url` suffix turns a
+  port into a full URL (`TABLE_URL_PREFIX`, default `http://localhost:`);
+  `TABLE_HEADERS` is one header per column, separated by `|`. With services:
+  `"slot branch web:url db"` / `"Slot|Branch|Site|Postgres"`. Without:
+  `"branch path"` / `"Branch|Path"`
 - `ARTIFACT_DIR` - Mechanism 8's scratch directory, only if `lib/artifacts.sh`
   and/or `lib/pr.sh` are shipped
 - `REMOTE` - the git remote PRs are opened against (defaults to `origin` in
@@ -210,6 +219,14 @@ anything with state - a database volume, a large cache), and whatever
 (`up`/`down`, or nothing at all if there's no long-running process). Add a
 `doctor` command that re-runs the audit from Mechanism 3 plus any other
 drift checks - cheap insurance once the tool exists at all.
+
+Always add `table`, dispatched to `lib/table.sh`'s `cmd_table`. `status`
+reports how each worktree is doing right now, so it may query the runtime;
+`table` reports where each worktree is, so it reads only the registry and
+git and stays instant with every stack stopped. It draws a box table on a
+terminal and prints markdown when piped or given `--markdown`, so
+`<bin> table | pbcopy` pastes into a PR or ticket. It lists registry rows:
+register the main checkout (slot 0) for it to appear.
 
 **Every command here that targets one worktree among several resolves it
 the same way, in this order: an explicit path/identifier argument if one was
